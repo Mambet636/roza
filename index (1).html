@@ -1,0 +1,169 @@
+<!doctype html>
+<html lang="ru">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Для любимой девушки</title>
+<style>
+html,body{margin:0;height:100%;background:#000}
+canvas{display:block;width:100%;height:100%;object-fit:contain}
+</style>
+</head>
+<body>
+<canvas width="600" height="800"></canvas>
+<script>
+const TEXT = "для*тебя*";
+const ctx = document.querySelector("canvas").getContext("2d");
+// скрытый холст: на нём рисуется цветок, потом он переводится в буквы
+const hide = document.createElement("canvas");
+hide.width = 600; hide.height = 800;
+const h = hide.getContext("2d", {willReadFrequently: true});
+const ease = x => { x = Math.max(0, Math.min(1, x)); return x*x*(3-2*x); };
+
+// лепестки от дальних к ближним: [основание, точки края]
+const P = [
+ [[300,340],[230,330,212,232,258,190,302,212,345,180,394,218,380,330]],
+ [[280,390],[250,390,108,335,100,258,152,222,212,248,292,305]],
+ [[320,390],[350,390,492,345,512,270,465,218,398,245,310,305]],
+ [[260,450],[245,425,80,362,35,425,58,500,115,545,245,505]],
+ [[340,450],[355,425,525,355,575,418,550,502,478,550,355,505]],
+ [[290,480],[270,470,98,515,98,592,170,648,255,625,315,520]],
+ [[310,480],[330,470,505,522,495,605,422,655,338,625,285,520]],
+ [[300,490],[250,500,186,612,240,682,305,652,372,688,424,602,350,500]],
+ [[300,450],[168,420,155,322,215,262,262,285,302,248,345,282,392,262,448,330,432,430,300,475]],
+ [[300,440],[192,395,212,318,300,290,388,318,408,395,300,445],"dark"],
+ [[280,420],[235,405,226,328,258,342,272,305,306,338,292,412]],
+ [[330,420],[300,412,305,328,336,312,350,342,380,330,372,408]],
+ [[300,430],[258,422,262,362,292,380,320,350,348,420]],
+ [[270,510],[300,515,168,465,142,372,184,318,202,368,238,388,265,450]],
+ [[330,510],[300,515,432,468,462,378,425,305,400,368,364,394,335,455]],
+ [[260,520],[175,432,218,388,255,414,292,396,312,450,302,525,215,508]],
+ [[340,520],[290,522,284,450,320,398,356,420,396,382,432,438,385,515]],
+ [[330,650],[128,455,200,492,300,478,400,496,472,445,445,542,362,585,300,566,232,590,158,545]]
+];
+
+function petal([base, q, dark], open, sway) {
+  const pts = [];
+  for (let i = 0; i < q.length; i += 2) pts.push([q[i], q[i+1]]);
+  const cx = pts.reduce((s,p) => s + p[0], 0)/pts.length;
+  const cy = pts.reduce((s,p) => s + p[1], 0)/pts.length;
+  h.save();
+  h.translate(300, 450); h.scale(open, open); h.translate(-300, -450);
+  h.translate(...base); h.rotate(sway); h.translate(-base[0], -base[1]);   // качается у основания
+  h.beginPath(); h.moveTo(...pts[0]);
+  for (let i = 1; i <= pts.length; i++) {      // волнистый край
+    const a = pts[i-1], b = pts[i % pts.length];
+    const mx = (a[0]+b[0])/2, my = (a[1]+b[1])/2;
+    const d = Math.hypot(mx-cx, my-cy) || 1, out = Math.hypot(b[0]-a[0], b[1]-a[1])*.28;
+    h.quadraticCurveTo(mx + (mx-cx)/d*out, my + (my-cy)/d*out, b[0], b[1]);
+  }
+  const far = pts.reduce((m,p) => Math.hypot(p[0]-base[0],p[1]-base[1]) >
+                                  Math.hypot(m[0]-base[0],m[1]-base[1]) ? p : m);
+  const g = h.createLinearGradient(...base, ...far);
+  g.addColorStop(0, "#222");
+  g.addColorStop(.45, dark ? "#333" : "#666");
+  g.addColorStop(1, dark ? "#555" : "#999");
+  h.strokeStyle = "#000"; h.lineWidth = 18; h.stroke();   // тёмный промежуток
+  h.fillStyle = g; h.fill();
+  h.strokeStyle = dark ? "#777" : "#bbb"; h.lineWidth = 4; h.stroke();
+  h.clip();
+  if (!dark) {                                             // белый блик
+    const x = (pts[1][0]*2 + cx)/3, y = (pts[1][1]*2 + cy)/3;
+    const w = h.createRadialGradient(x, y, 0, x, y, 70);
+    w.addColorStop(0, "rgba(255,255,255,1)"); w.addColorStop(1, "rgba(255,255,255,0)");
+    h.fillStyle = w; h.fill();
+  }
+  h.restore();
+}
+
+function tone(l) {                      // тёмно-малиновый -> розовый -> белый
+  if (l < .6) { const k = l/.6; return `rgb(${50+205*k},${20*k},${20+110*k})`; }
+  const k = (l - .6)/.4;
+  return `rgb(255,${20+225*k},${130+120*k})`;
+}
+
+function makeFlower(t) {
+  h.clearRect(0, 0, 600, 800);
+  P.forEach((p, i) => { const open = ease((t - i*.1)/2); if (open > 0) petal(p, open, Math.sin(t*1.8 + i*1.7) * .03); });
+  const d = h.getImageData(0, 0, 600, 800).data, list = [];
+  for (let y = 150, row = 0; y < 740; y += 8, row++)
+    for (let x = 0, col = 0; x < 600; x += 6, col++) {
+      const k = ((y+4)*600 + x+3)*4;
+      if (d[k+3] > 120)
+        list.push({x, y, ch: TEXT[(col + row*3) % TEXT.length],
+                   c: tone(Math.max(.08, d[k]/255))});
+    }
+  return list;
+}
+
+const small = document.createElement("canvas");
+small.width = 100; small.height = 134;
+const sm = small.getContext("2d");
+const layer = document.createElement("canvas");
+layer.width = 600; layer.height = 800;
+const l = layer.getContext("2d");
+
+const CODE = `def petal(layer, i, u, v, bloom):
+    phi = 2 * math.pi * i / k + layer * 0.07
+    tilt = mix(0.06, 0.30, ease(bloom))
+    width = length * math.sin(math.pi * u)
+    return rotate(phi, u * length, v * width)
+
+def shade(normal, light):
+    diffuse = max(0.0, dot(normal, light))
+    return 0.10 + 0.78 * diffuse`.split("\n");
+
+function codeWindow(t) {
+  ctx.fillStyle = "#111218"; ctx.fillRect(30, 640, 540, 140);
+  ["#f55","#fb3","#3c4"].forEach((c, i) => {
+    ctx.fillStyle = c; ctx.beginPath(); ctx.arc(50 + i*20, 658, 6, 0, 7); ctx.fill();
+  });
+  ctx.font = "13px monospace"; ctx.fillStyle = "#777";
+  ctx.fillText("bloom.py — main()", 115, 651);
+  let left = Math.floor(t*35);
+  const shown = [];
+  for (const line of CODE) {
+    if (left <= 0) break;
+    shown.push(line.slice(0, left)); left -= line.length + 1;
+  }
+  ctx.fillStyle = "#cdd3de";
+  shown.slice(-5).forEach((line, i) => ctx.fillText(line, 45, 682 + i*19));
+}
+
+let start = null, parts = null;
+function frame(now) {
+  if (start === null) start = now;
+  let t = (now - start)/1000;
+  if (t > 13) { start = now; t = 0; parts = null; }
+  const s = t - 10;                       // с 10-й секунды рассыпается
+  const list = s < 0 ? makeFlower(t)
+    : (parts = parts || makeFlower(10).map(q => ({...q, vx: Math.random()*140-70, vy: Math.random()*120-90})));
+  l.clearRect(0, 0, 600, 800);
+  l.textBaseline = "top"; l.font = "bold 9px monospace";
+  for (const q of list) {
+    l.fillStyle = q.c;
+    l.fillText(q.ch, q.x + (s > 0 ? q.vx*s : 0), q.y + (s > 0 ? q.vy*s + 30*s*s : 0));
+  }
+  sm.clearRect(0, 0, 100, 134);
+  sm.drawImage(layer, 0, 0, 100, 134);    // уменьшенная копия для свечения
+
+  ctx.fillStyle = "#000"; ctx.fillRect(0, 0, 600, 800);
+  ctx.save();
+  ctx.globalAlpha = Math.max(0, 1 - Math.max(0, s)/2.8);
+  ctx.translate(30, 15); ctx.scale(.9, .9);   // цветок стоит на месте
+  ctx.drawImage(layer, 0, 0);
+  ctx.globalCompositeOperation = "lighter";
+  ctx.drawImage(small, 0, 0, 600, 800);
+  ctx.restore();
+
+  ctx.textAlign = "center"; ctx.textBaseline = "top";
+  ctx.font = "28px sans-serif"; ctx.fillStyle = "#ccc";
+  ctx.fillText("Для любимой девушки", 300, 60);
+  ctx.textAlign = "left";
+  codeWindow(t);
+  requestAnimationFrame(frame);
+}
+requestAnimationFrame(frame);
+</script>
+</body>
+</html>
